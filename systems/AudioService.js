@@ -25,16 +25,46 @@ export const AudioService = {
    * beim Tap-Handler). Danach laeuft der AudioContext dauerhaft.
    */
   unlock() {
-    if (this._unlocked) return;
+    if (this._unlocked && this._ctx) {
+      // Bereits entsperrt: dennoch defensiv erneut resume() versuchen,
+      // falls iOS den Context zwischenzeitlich wieder suspendiert hat
+      // (z.B. nach Tab-Wechsel oder Audio-Interrupt).
+      this._tryResume();
+      return;
+    }
     try {
       // eslint-disable-next-line no-undef
       this._ctx = new (window.AudioContext || window.webkitAudioContext)();
-      if (this._ctx.state === 'suspended') {
-        this._ctx.resume();
-      }
       this._unlocked = true;
+      // resume() ist asynchron und kann auf iOS-Safari verzoegert aufloesen.
+      // Wir markieren _unlocked sofort, verlassen uns beim Abspielen aber NICHT
+      // darauf, dass der Context bereits 'running' ist — _play() prueft den
+      // State erneut und ruft ggf. resume() nach (siehe _tryResume).
+      this._tryResume();
     } catch (_) {
       // Kein Web-Audio-Support: stille Degradierung
+    }
+  },
+
+  /**
+   * Versucht den AudioContext (wieder) in den 'running'-Zustand zu bringen.
+   * resume() liefert ein Promise; wir ignorieren Ablehnungen still, da ein
+   * erneuter User-Gesture den Context spaeter doch noch entsperren kann.
+   * Safari-spezifisch: resume() darf nur aus einem Gesture-Kontext den State
+   * tatsaechlich aendern — daher wird _tryResume auch in unlock() (Gesture)
+   * und defensiv in _play() (kann aus Gesture-Folge stammen) aufgerufen.
+   */
+  _tryResume() {
+    if (!this._ctx) return;
+    if (this._ctx.state !== 'running' && typeof this._ctx.resume === 'function') {
+      try {
+        const p = this._ctx.resume();
+        if (p && typeof p.catch === 'function') {
+          p.catch(() => { /* spaeterer Gesture loest es ggf. auf */ });
+        }
+      } catch (_) {
+        // resume() kann synchron werfen, wenn der Context geschlossen ist
+      }
     }
   },
 
@@ -64,9 +94,22 @@ export const AudioService = {
    */
   _play({ type = 'square', freq, freqEnd, duration, gain = 0.25, decay = 2 }) {
     if (!this._unlocked || this._muted || !this._ctx) return;
+
+    const ctx = this._ctx;
+
+    // Defensive iOS-Safari-Behandlung: resume() ist asynchron und kann den
+    // Context erst verzoegert nach 'running' bringen. Ist der Context noch
+    // 'suspended' (z.B. der allererste playJump() direkt nach scene.start),
+    // versuchen wir erneut zu entsperren und ueberspringen DIESEN einen Ton
+    // (statt ihn an einen suspendierten Context zu haengen, wo er verschluckt
+    // wuerde). Der naechste Ton spielt dann auf dem laufenden Context.
+    if (ctx.state !== 'running') {
+      this._tryResume();
+      if (ctx.state !== 'running') return;
+    }
+
     try {
-      const ctx   = this._ctx;
-      const now   = ctx.currentTime;
+      const now = ctx.currentTime;
 
       const osc   = ctx.createOscillator();
       const gainN = ctx.createGain();
@@ -124,6 +167,10 @@ export const AudioService = {
    */
   startBgm() {
     if (!this._unlocked || this._muted || !this._ctx || this._bgmRunning) return;
+    // Defensive: Context ggf. (wieder) entsperren, bevor die Loop startet.
+    // _play() prueft pro Note erneut, sodass eine verzoegerte resume()-Aufloesung
+    // unter iOS spaetestens beim naechsten tick() greift.
+    this._tryResume();
     this._bgmRunning = true;
 
     // Einfache Pentatonik-Sequenz (C-Moll-Pentatonik)

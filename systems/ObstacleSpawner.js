@@ -23,8 +23,15 @@ export class ObstacleSpawner {
     this._scene        = scene;
     this._scoreManager = scoreManager;
     this._timer        = 0;       // akkumulierte Zeit seit letztem Spawn (Sekunden)
-    this._nextSpawn    = this._randomInterval();  // Wartezeit bis naechster Spawn
+    // WICHTIG: _elapsed MUSS vor _randomInterval() gesetzt werden — _randomInterval()
+    // liest this._elapsed. Frueher stand diese Zeile NACH _nextSpawn, sodass
+    // _randomInterval() mit this._elapsed === undefined rechnete:
+    //   1.0 - (undefined / 60) * 0.4  =>  NaN  =>  _nextSpawn = NaN.
+    // Folge: die Spawn-Bedingung (this._timer >= this._nextSpawn) war wegen NaN
+    // IMMER false — es spawnte nie ein Hindernis (und mangels 'obstacle-spawned'-
+    // Event auch nie eine Muenze). Genau das fehlende "Challenge"-Verhalten.
     this._elapsed      = 0;       // Gesamtlaufzeit in Sekunden (fuer Schwierigkeit)
+    this._nextSpawn    = this._randomInterval();  // Wartezeit bis naechster Spawn
 
     this._group = this._scene.physics.add.group({
       allowGravity: false,

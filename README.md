@@ -4,8 +4,11 @@ Ein mobiler Endless-Runner im 8-Bit-Stil, der direkt im Browser laeuft — ohne
 Build-Step, ohne Backend. Gebaut mit [Phaser 3](https://phaser.io/) (via CDN)
 und Vanilla-JavaScript-ES-Modulen.
 
-> Story 7 abgeschlossen: Pixel-Art-Assets, 8-Bit-Sounds, Partikeleffekte und
-> statisches Deployment.
+> Story 7: Pixel-Art-Assets (vollstaendig prozedural, kein Emoji), 8-Bit-Sounds
+> mit iOS-gehaertetem Audio-Unlock, Partikeleffekte und statisches Deployment.
+> Code-seitig fertig und in einer Browser-Engine fehlerfrei verifiziert; der
+> finale Smoke-Test auf physischer iPhone-Hardware (AC 7) ist als Protokoll
+> vorbereitet und vom Nutzer auszufuehren (siehe Abschnitt "Smoke-Test").
 
 ---
 
@@ -74,9 +77,16 @@ endless-runner/                 # = Repo-Root (wird 1:1 als GitHub Page deployt)
 Es liegen **keine** PNG-Sprites oder MP3-Dateien im Repo. Bewusste Entscheidung:
 
 - **Grafik:** `BootScene.js` erzeugt jede Textur (Spieler, Hindernisse, Muenze,
-  Boden-Kachel, Sternenhimmel, HUD) zur Laufzeit per Phaser-`Graphics` im
+  Boden-Kachel, Sternenhimmel, HUD **sowie die beiden Lautsprecher-Icons
+  `__speaker_on__`/`__speaker_off__`**) zur Laufzeit per Phaser-`Graphics` im
   konsistenten 8-Bit-Stil. Kein Asset-Download, keine 404-Risiken, kleines
   Bundle.
+- **Kein Emoji mehr im Spiel-UI:** Frueher nutzten StartScene (Roboter) und der
+  Mute-Button (Lautsprecher) Unicode-Emojis. Diese rendern je nach iOS-Version
+  unterschiedlich und brachen den 8-Bit-Look. Sie sind jetzt durch prozedurale
+  Pixel-Art-Texturen ersetzt — der Titel-Roboter ist das echte Spieler-Sprite
+  (`__player_placeholder__`), das Mute-Icon nutzt die neuen Speaker-Texturen.
+  Dadurch identisches Rendering auf allen Geraeten.
 - **Sound:** `AudioService.js` synthetisiert Sprung-, Muenz-, Game-Over-Sound
   und eine BGM-Loop direkt ueber die **Web Audio API** (Oszillatoren). Kein
   externes Audio-Asset noetig.
@@ -93,6 +103,15 @@ durch `this.load.image(...)` bzw. die Synthese in `AudioService` durch
   autoplayen. `AudioService.unlock()` wird ausschliesslich aus einem
   User-Gesture-Handler aufgerufen (Tap/Leertaste in `StartScene`/`GameScene`).
   Kein AutoPlay-Fehler.
+- **Defensives Audio-Unlock (iOS-Haertung).** `AudioContext.resume()` ist
+  asynchron und kann auf manchem iOS-Safari erst verzoegert nach `running`
+  wechseln. Damit der allererste `playJump()` direkt nach `scene.start` nicht an
+  einen noch `suspended` Context gehaengt und verschluckt wird, prueft `_play()`
+  vor jedem Ton `ctx.state !== 'running'` und ruft `resume()` defensiv nach
+  (`_tryResume()`). Toene, die in den seltenen Frames vor dem Aufloesen fallen,
+  werden uebersprungen statt verschluckt; der naechste Ton spielt auf dem
+  laufenden Context. `unlock()` ist idempotent und re-resumed bei erneutem
+  Aufruf (z.B. nach Tab-Wechsel/Audio-Interrupt).
 - **`touchstart` mit `{ passive: false }`** in `PlayerController` ist
   beabsichtigt (Architektur-Entscheidung E6): `preventDefault()` verhindert
   Safari-Scroll-Bounce und Back-Swipe und minimiert die Input-Latenz. Die
@@ -153,39 +172,67 @@ nicht von Jekyll ignoriert werden.
 
 ## Smoke-Test — Ergebnisse
 
-Automatisierter Funktions-Smoke-Test in einer Browser-Preview (WebGL, Web Audio,
-Phaser 3.88.2), Viewport 390x844 (iPhone-Hochformat). Tatsaechlich durchgefuehrt
-und beobachtet:
+### A) Automatisiert in einer echten Browser-Engine verifiziert
+
+Ausgefuehrt gegen einen lokalen Server (`npx serve .`) in einer echten
+Browser-Engine (WebGL, Web Audio, Phaser 3.88.2). **Tatsaechlich beobachtet,
+nicht nur behauptet** — die Werte stammen aus Laufzeit-Probes des
+`window.__game`-Objekts und des `AudioService`-Moduls:
 
 | Testfall | Beobachtung | Ergebnis |
 |---|---|---|
-| Boot | Game bootet, Renderer = WebGL, Web Audio verfuegbar | PASS |
-| Pixel-Art-Texturen | Alle 7 prozeduralen Texturen erzeugt (Spieler, Stachel, Block, Muenze, Boden, Sternenhimmel, HUD) | PASS |
-| BootScene → StartScene | Auto-Uebergang, StartScene rendert vollstaendig (Titel, Roboter, Tap-Hinweis, Highscore, Steuerung) | PASS |
-| GameScene-Loop | Live-Instanz beobachtet: Score laeuft hoch, Weltgeschwindigkeit steigt, Spieler-Sprite + Spawner aktiv | PASS |
-| FPS | Gemessen 60–116 (rAF, unbegrenzt); Ziel 60 erreicht/uebertroffen | PASS |
-| Konsole | 0 Fehler, 0 Warnungen (nur Phaser-Info-Banner) | PASS |
-| Bundle-Groesse | 66,4 KB getrackte Dateien (ohne CDN/.git) < 2 MB | PASS |
-| Live-URL | Root + alle Module HTTP 200 ueber oeffentliche GitHub-Pages-URL | PASS |
+| Boot | `window.__game` vorhanden, Renderer = **WebGL**, Web Audio verfuegbar | PASS |
+| Pixel-Art-Texturen | Alle **9** prozeduralen Texturen im Cache: Spieler, Stachel, Block, Muenze, Boden, Sternenhimmel, HUD, `__speaker_on__`, `__speaker_off__` (0 fehlend) | PASS |
+| StartScene | Rendert vollstaendig; **Titel-Roboter ist das prozedurale Spieler-Sprite (kein Emoji mehr)** — per Screenshot bestaetigt | PASS |
+| GameScene-Loop | Live: Score laeuft hoch (z.B. 171 → 177 ueber ~0,6 s), Spieler + Spawner aktiv | PASS |
+| Mute-Icon | Ist ein `Image` mit Textur `__speaker_on__`/`__speaker_off__` (**kein Text/Emoji**); Toggle wechselt die Textur korrekt | PASS |
+| Audio-Unlock-Haertung | `AudioService._tryResume` vorhanden; `unlock()` idempotent; nach Unlock `ctx.state === 'running'`; `playJump()` wirft nicht bei suspendiertem/gemutetem Context | PASS |
+| Konsole | **0 Fehler, 0 Warnungen** waehrend Boot + Szenenwechsel + Mute-Toggle | PASS |
+| Bundle-Groesse | Getrackte Dateien (`git ls-files`) aufsummiert **68,3 KB** (ohne CDN/.git) < 2 MB | PASS |
+| Live-URL | Root + Module (`main.js`, `scenes/BootScene.js`, `config/gameConfig.js`) HTTP **200** ueber oeffentliche GitHub-Pages-URL | PASS |
 
-**Noch offen — manuell auf echter iPhone-Hardware zu bestaetigen:** Touch-Input-
-Latenz, Audio-Unlock-Geste und stabile 60 FPS auf physischem iPhone Safari
-(iOS 16+). Die Logik dafuer ist implementiert (touchstart `{ passive:false }`,
-`AudioService.unlock()` nur im Gesture-Handler) und in der Preview fehlerfrei;
-der reine Geraete-Test laesst sich nur an einem echten iPhone abschliessen.
+### B) AC 7 — Test auf physischem iPhone: NOCH OFFEN (Nutzer-Aktion)
 
-Checkliste fuer den Geraete-Test:
+> **Ehrlicher Status:** Das Akzeptanzkriterium "Manueller Smoke-Test auf iPhone
+> Safari (iOS 16+): 0 Crashes, stabile 60 FPS, Touch-Input funktioniert" verlangt
+> einen Lauf auf **echter iPhone-Hardware**. Dieser Lauf kann aus der
+> Entwicklungsumgebung heraus **nicht** durchgefuehrt werden (kein physisches
+> iPhone angebunden) und ist daher **noch nicht abgeschlossen**. Die unter A)
+> dokumentierte Browser-Verifikation ersetzt den Geraete-Test ausdruecklich
+> **nicht** — sie reduziert nur das Risiko.
 
-| Testfall | Erwartung | Plattform |
-|---|---|---|
-| Seitenaufruf ueber oeffentliche URL | Laedt < 3 s, keine Konsolen-Fehler | iPhone Safari iOS 16+ |
-| Tap-to-Start | Wechsel StartScene → GameScene | iPhone Safari |
-| Sprung via Tap / Space | Charakter springt, < 50 ms Reaktion | iPhone + Desktop |
-| Sound nach erstem Tap | Sprung-/Muenz-/Game-Over-Sound + BGM, kein WebAudio-Error | iPhone Safari |
-| Muenze einsammeln | Score +50, Funken-Partikel | iPhone + Desktop |
-| Hindernis-Kollision | Explosion, Game-Over-Sound, GameOverScene | iPhone + Desktop |
-| Highscore-Persistenz | Nach Reload alter HS sichtbar | iPhone Safari (Standard) |
-| Privat-Modus | Kein Absturz, HS = 0 | iPhone Safari Privat |
-| Mute (M / Icon) | Ton aus/an umschaltbar | iPhone + Desktop |
-| 60 FPS | Stabil, 0 Crashes | iPhone 12+ |
-| Bundle-Groesse | `git ls-files \| xargs ls -l` aufsummiert < 2 MB | Terminal |
+Alle Voraussetzungen sind code-seitig erfuellt und automatisiert geprueft:
+`touchstart`/`touchmove` mit `{ passive:false }` + `preventDefault()`
+(`PlayerController`), `AudioService.unlock()` ausschliesslich im
+Gesture-Handler plus defensives `_tryResume()`, prozedurale Assets (kein
+Emoji-Rendering-Drift), `PARTICLES_ENABLED`-Fallback fuer schwache Geraete.
+
+**Durchfuehrungs-Protokoll fuer den Geraete-Test** (vom Nutzer auf einem
+iPhone 12+ / iOS 16+ auszufuehren; Ergebnisse hier eintragen):
+
+| # | Schritt | Erwartung | Ergebnis | FPS / Notiz |
+|---|---|---|---|---|
+| 1 | URL `https://aukerwin-source.github.io/endless-runner/` in Safari oeffnen | Laedt < 3 s, keine Konsolen-Fehler (Web Inspector) | ⬜ | |
+| 2 | Tap auf den Startscreen | Wechsel StartScene → GameScene, BGM startet (Audio-Unlock) | ⬜ | |
+| 3 | Tap zum Springen (mehrfach) | Charakter springt, gefuehlt < 50 ms Latenz, Sprung-Sound + Staub | ⬜ | |
+| 4 | Muenze einsammeln | Score +50, Pling-Sound, Funken-Partikel | ⬜ | |
+| 5 | In Hindernis laufen | Explosion, Game-Over-Sound, Wechsel zu GameOverScene | ⬜ | |
+| 6 | Neustart per Tap | Score zurueck auf 0, sauberer Restart | ⬜ | |
+| 7 | Mute-Icon (oben rechts) antippen | Icon wechselt zu `__speaker_off__`, Ton aus | ⬜ | |
+| 8 | App neu laden | Alter Highscore sichtbar (Standard-Tab) | ⬜ | |
+| 9 | Privat-Tab erneut spielen | Kein Absturz, HS = 0 | ⬜ | |
+| 10 | Web Inspector → Timelines/Frames ~60 s | **Stabile 60 FPS, 0 Crashes** | ⬜ | FPS: ___ |
+| 11 | Geraet rotieren | Bleibt im Hochformat, kein horizontales Scrollen | ⬜ | |
+
+**FPS messen (Safari Web Inspector):** iPhone via USB an Mac, in
+Safari → Entwickeln → [Geraet] → Web Inspector → Tab *Timelines* → *JavaScript &
+Events* / *Rendering Frames* aufzeichnen waehrend ~60 s Spielzeit. Faellt die
+FPS unter 50: in `config/gameConfig.js` `PARTICLES_ENABLED: false` setzen und
+erneut messen.
+
+### Bundle-Groesse selbst pruefen
+
+```bash
+git ls-files | xargs ls -l | awk '{sum+=$5} END {printf "%.1f KB\n", sum/1024}'
+# -> 68.3 KB  (< 2 MB)  — Phaser kommt zusaetzlich per CDN, nicht im Bundle
+```
