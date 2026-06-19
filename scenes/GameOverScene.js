@@ -22,6 +22,7 @@ export class GameOverScene extends Phaser.Scene {
     // GameScene uebergibt den HS nach dem saveHighscore()-Aufruf,
     // d.h. this.highscore enthaelt bereits den neuen Beststand.
     this.highscore  = data.highscore ?? 0;
+    this.worldReached = data.world ?? 1;
     // Neuer HS wenn Score gleich dem Highscore ist (= gerade aktualisiert)
     this.isNewHighscore = this.finalScore > 0 && this.finalScore >= this.highscore;
   }
@@ -69,6 +70,13 @@ export class GameOverScene extends Phaser.Scene {
       fontFamily: 'monospace',
       fontSize: '24px',
       color: '#ffffff',
+    }).setOrigin(0.5);
+
+    // Erreichte Welt (Variety-Update)
+    this.add.text(width / 2, height * 0.465, `Welt ${this.worldReached} erreicht`, {
+      fontFamily: 'monospace',
+      fontSize: '13px',
+      color: '#9aa0b5',
     }).setOrigin(0.5);
 
     // Highscore-Wert

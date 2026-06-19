@@ -27,6 +27,7 @@ export class CoinSpawner {
     this._scoreManager = scoreManager;
     this._timer        = 0;
     this._nextSpawn    = this._randomInterval();
+    this._magnetTarget = null;   // Spieler-Sprite, wenn Magnet-Effekt aktiv
 
     // Phaser-Gruppe: keine Gravitation, beweglich (kein immovable — Overlap reicht)
     this._group = scene.physics.add.group({ allowGravity: false });
@@ -132,14 +133,42 @@ export class CoinSpawner {
       ? this._scoreManager.getWorldSpeed()
       : CONFIG.INITIAL_SPEED;
 
+    const target = this._magnetTarget;
     const children = this._group.getChildren();
     for (let i = children.length - 1; i >= 0; i--) {
       const coin = children[i];
+
+      // Magnet aktiv: Münzen im Radius werden zum Spieler gezogen.
+      if (target && target.active) {
+        const dx = target.x - coin.x;
+        const dy = target.y - coin.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist > 1 && dist < CONFIG.MAGNET_RADIUS) {
+          // Bob-Tween stoppen, damit er die Anziehung nicht ueberschreibt
+          if (!coin._magnetized) {
+            this._scene.tweens.killTweensOf(coin);
+            coin._magnetized = true;
+          }
+          const step = CONFIG.MAGNET_PULL * dt;
+          coin.x += (dx / dist) * step;
+          coin.y += (dy / dist) * step;
+          continue; // nicht zusaetzlich nach links scrollen
+        }
+      }
+
       coin.x -= speed * dt;
       if (coin.x < -50) {
         coin.destroy();
       }
     }
+  }
+
+  /**
+   * Setzt das Magnet-Ziel (Spieler-Sprite) oder null, wenn der Effekt aus ist.
+   * @param {Phaser.GameObjects.Sprite|null} target
+   */
+  setMagnetTarget(target) {
+    this._magnetTarget = target;
   }
 
   /**

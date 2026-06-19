@@ -38,8 +38,21 @@ export class ObstacleSpawner {
       immovable: true,
     });
 
+    // Gravity-Flip-Welten: Hindernisse koennen auch an der Decke haengen.
+    // Wird von GameScene beim Welt-Wechsel umgeschaltet.
+    this._allowCeiling = false;
+    this._ceilingY     = 60;   // Unterkante des Decken-Streifens (muss zu GameScene passen)
+
     // Textur-Keys vorregistrieren
     this._ensureTextures();
+  }
+
+  /**
+   * Aktiviert/deaktiviert Decken-Hindernisse (Gravity-Flip-Welten).
+   * @param {boolean} enabled
+   */
+  setCeilingEnabled(enabled) {
+    this._allowCeiling = enabled;
   }
 
   // ─── Private: Texturen ──────────────────────────────────────────────────────
@@ -107,16 +120,22 @@ export class ObstacleSpawner {
     const spriteW = frame.realWidth;
     const spriteH = frame.realHeight;
 
+    // In Gravity-Flip-Welten haengt ein Teil der Hindernisse an der Decke.
+    // Kollision ist dort nur relevant, wenn der Spieler ebenfalls an der Decke
+    // laeuft (Bodies auf gegenueberliegenden Oberflaechen ueberlappen nie).
+    const onCeiling = this._allowCeiling && Math.random() < CONFIG.CEILING_OBSTACLE_CHANCE;
+    const y = onCeiling
+      ? this._ceilingY + spriteH / 2   // Unterkante an der Decken-Unterkante
+      : groundY - spriteH / 2;         // Oberkante auf Boden-Oberkante
+
     // Sprite via Gruppe erstellen (immovable, kein Gravity)
-    const obs = this._group.create(
-      width + spriteW / 2,      // gerade ausserhalb rechts
-      groundY - spriteH / 2,    // Oberkante liegt auf Boden-Oberkante
-      key
-    );
+    const obs = this._group.create(width + spriteW / 2, y, key);
 
     obs.setOrigin(0.5, 0.5);
     obs.setImmovable(true);
     obs.body.allowGravity = false;
+    obs.setFlipY(onCeiling);     // Decken-Hindernis zeigt nach unten
+    obs.onCeiling = onCeiling;
 
     // Hitbox verkleinern (~80 % der sichtbaren Groesse) — kein False-Positive
     const bodyW = Math.round(spriteW * 0.78);

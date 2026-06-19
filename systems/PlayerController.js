@@ -1,88 +1,86 @@
 import { CONFIG } from '../config/gameConfig.js';
 
 /**
- * PlayerController — Story 2
+ * PlayerController — Variety-Update
  *
  * Verantwortlich fuer:
- * - Erstellung des Spieler-Sprites (Placeholder-Rechteck via Graphics-Texture)
- * - Arcade-Physics: Gravitation, Boden-Kollision
- * - Sprung-Logik: einmaliger Sprung (kein Double-Jump)
- * - Touch-Input: touchstart auf dem Canvas (passive: false, preventDefault)
- * - Keyboard-Input: Leertaste
+ * - Spieler-Sprite (zentrierter Origin, damit Gravity-Flip symmetrisch ist)
+ * - Arcade-Physics: Gravitation (Vorzeichen = aktuelle Schwerkraftrichtung)
+ * - Aktion auf Tap/Leertaste:
+ *     • am Boden/an der Decke  -> Sprung WEG von der Oberflaeche
+ *     • in der Luft            -> Schnellfall ("Dive") ZUR Oberflaeche
+ * - Gravity-Flip: liest das Vorzeichen der Welt-Schwerkraft (von GameScene
+ *   beim Durchlaufen eines Flip-Portals umgeschaltet) und richtet Sprung-/Dive-
+ *   Richtung, Oberflaechen-Erkennung (blocked.down vs. blocked.up) und die
+ *   Sprite-Spiegelung (flipY) danach aus.
+ * - Effekt-Visuals: Schild- und Unbesiegbar-Aura.
  *
- * Die Scene-Referenz wird als Konstruktor-Parameter uebergeben (E3-Entscheidung).
+ * Touch-Input liegt direkt auf dem Canvas (passive:false, preventDefault) —
+ * minimale Latenz und kein Safari-Scroll/Back-Swipe.
  */
 export class PlayerController {
-  /**
-   * @param {Phaser.Scene} scene  - Die aktuell aktive GameScene
-   * @param {number}       x     - Startposition X
-   * @param {number}       y     - Startposition Y (Oberkante, wird durch Physik justiert)
-   */
   constructor(scene, x, y) {
-    this._scene = scene;
-    this._jumpQueued = false;
-    this._isOnGround = false;
+    this._scene        = scene;
+    this._actionQueued = false;
+    this._onSurface    = false;
+    this._gravityDir   = 1;   // 1 = Schwerkraft nach unten, -1 = nach oben
 
     this._createSprite(x, y);
     this._setupInput();
   }
 
-  // ─── Private: Sprite-Erstellung ─────────────────────────────────────────────
+  // ─── Sprite ──────────────────────────────────────────────────────────────
 
   _createSprite(x, y) {
-    // Placeholder-Rechteck: 40 × 60 px, leuchtendes Cyan
-    // Wird in Story 3/4 durch echtes Sprite-Sheet ersetzt.
-    const W = 40;
-    const H = 60;
+    const W = 40, H = 60;
     const KEY = '__player_placeholder__';
 
     if (!this._scene.textures.exists(KEY)) {
-      // graphics.generateTexture() erzeugt und registriert die Textur direkt
-      // ohne RenderTexture — kein Risiko einer invalidierten WebGL-Textur.
       const gfx = this._scene.make.graphics({ x: 0, y: 0, add: false });
-      // Koerper
       gfx.fillStyle(0x00d9ff, 1);
       gfx.fillRect(0, 0, W, H);
-      // Augen (damit man die Ausrichtung sieht)
       gfx.fillStyle(0x000000, 1);
       gfx.fillRect(W - 14, 12, 8, 8);
       gfx.generateTexture(KEY, W, H);
       gfx.destroy();
     }
 
-    this._sprite = this._scene.physics.add.sprite(x, y, KEY);
-    this._sprite.setOrigin(0.5, 1); // Ursprung am Boden des Sprites
-    this._sprite.setCollideWorldBounds(false); // Boden wird via statische Gruppe gehandhabt
+    // y wird als Oberflaechen-Linie (Boden-Oberkante) interpretiert; mit
+    // zentriertem Origin sitzt der Mittelpunkt H/2 darueber. Die Physik justiert
+    // die Endposition ueber den Boden-Collider.
+    this._sprite = this._scene.physics.add.sprite(x, y - H / 2, KEY);
+    this._sprite.setOrigin(0.5, 0.5);
+    this._sprite.setDepth(10);
+    this._sprite.body.setSize(W, H);
+    this._sprite.setCollideWorldBounds(false);
     this._sprite.setMaxVelocity(1000, 2000);
-    this._sprite.setGravityY(0); // globale Gravitation aus main.js reicht
+    this._sprite.setGravityY(0); // globale Welt-Gravitation reicht
+
+    // Effekt-Aura (Schild/Unbesiegbar) — folgt dem Spieler, standardmaessig aus.
+    this._aura = this._scene.add.ellipse(x, y, W + 20, H + 16, 0x00d9ff, 0.16)
+      .setStrokeStyle(2, 0x00d9ff, 0.7)
+      .setDepth(9)
+      .setVisible(false);
   }
 
-  // ─── Private: Input-Setup ───────────────────────────────────────────────────
+  // ─── Input ──────────────────────────────────────────────────────────────
 
   _setupInput() {
-    // ── Touch ────────────────────────────────────────────────────────────────
-    // Wir hoeren direkt auf das Canvas-Element (nicht auf Phaser-Pointer),
-    // um maximale Latenz-Reduzierung und sicheres preventDefault() zu gewaehrleisten.
-    // { passive: false } ist Voraussetzung fuer preventDefault() in Safari.
     this._onTouch = (e) => {
-      e.preventDefault();   // verhindert Safari-Scroll-Bounce und Back-Swipe
-      this._requestJump();
+      e.preventDefault();
+      this._actionQueued = true;
     };
-
     const canvas = this._scene.sys.game.canvas;
     canvas.addEventListener('touchstart', this._onTouch, { passive: false });
-    // touchmove ebenfalls abfangen, damit kein Scroll-Drift entsteht
     this._onTouchMove = (e) => e.preventDefault();
     canvas.addEventListener('touchmove', this._onTouchMove, { passive: false });
 
-    // ── Keyboard (Leertaste) ─────────────────────────────────────────────────
     if (this._scene.input.keyboard) {
       this._spaceKey = this._scene.input.keyboard.addKey(
         Phaser.Input.Keyboard.KeyCodes.SPACE
       );
     }
 
-    // ── Cleanup beim Scene-Shutdown ──────────────────────────────────────────
     this._scene.events.once('shutdown', () => this._cleanup());
     this._scene.events.once('destroy',  () => this._cleanup());
   }
@@ -93,53 +91,108 @@ export class PlayerController {
     canvas.removeEventListener('touchmove', this._onTouchMove);
   }
 
-  // ─── Private: Sprung-Logik ───────────────────────────────────────────────────
-
-  _requestJump() {
-    // Sprung-Queue immer setzen — Boden-Pruefung erfolgt erst in update().
-    // Damit wird kein Touch-Event verworfen, nur weil _isOnGround im aktuellen
-    // Frame noch veraltet ist (body.blocked.down wird erst in update() gelesen).
-    this._jumpQueued = true;
-  }
-
-  // ─── Public API ─────────────────────────────────────────────────────────────
+  // ─── Update ─────────────────────────────────────────────────────────────
 
   /**
    * Muss jeden Frame aus GameScene.update() aufgerufen werden.
    */
   update() {
-    // On-Ground-Status via Overlap-Check aktualisieren
-    this._isOnGround = this._sprite.body.blocked.down;
+    const body = this._sprite.body;
 
-    // Keyboard-Eingabe pruefen
+    // Aktuelle Schwerkraftrichtung aus der Welt-Gravitation ableiten.
+    this._gravityDir = this._scene.physics.world.gravity.y >= 0 ? 1 : -1;
+
+    // Auf der aktuellen Oberflaeche? Boden -> blocked.down, Decke -> blocked.up.
+    this._onSurface = this._gravityDir > 0 ? body.blocked.down : body.blocked.up;
+
+    // Tastatureingabe
     if (this._spaceKey && Phaser.Input.Keyboard.JustDown(this._spaceKey)) {
-      this._requestJump();
+      this._actionQueued = true;
     }
 
-    // Sprung ausfuehren: Boden-Pruefung erst hier, mit aktuellem body.blocked.down
-    if (this._jumpQueued) {
-      if (this._isOnGround) {
-        this._sprite.setVelocityY(CONFIG.JUMP_VELOCITY);
+    // Aktion ausfuehren: am Boden/Decke -> Sprung, in der Luft -> Dive.
+    if (this._actionQueued) {
+      if (this._onSurface) {
+        // Sprung WEG von der Oberflaeche (entgegen der Schwerkraft)
+        this._sprite.setVelocityY(this._gravityDir * CONFIG.JUMP_VELOCITY);
+        this._didJump = true;
+      } else {
+        // Schnellfall ZUR Oberflaeche (in Schwerkraftrichtung)
+        this._sprite.setVelocityY(this._gravityDir * CONFIG.DIVE_VELOCITY);
+        this._didDive = true;
       }
-      // Queue immer leeren — ob gesprungen oder nicht (Spieler in der Luft)
-      this._jumpQueued = false;
+      this._actionQueued = false;
+    }
+
+    // Sprite an die Schwerkraftrichtung anpassen (auf der Decke ueber Kopf)
+    this._sprite.setFlipY(this._gravityDir < 0);
+
+    // Aura nachfuehren
+    if (this._aura.visible) {
+      this._aura.setPosition(this._sprite.x, this._sprite.y);
     }
   }
 
-  /** Gibt das Phaser-Sprite zurueck (fuer Kollisionsregistrierung in der Scene). */
+  // ─── Public API ─────────────────────────────────────────────────────────
+
+  /** @returns {boolean} ob der Spieler in diesem Frame auf der Oberflaeche steht. */
+  isOnSurface() {
+    return this._onSurface;
+  }
+
+  /** Liefert+quittiert ein "in diesem Frame abgesprungen"-Flag (fuer Sound/Staub). */
+  consumeJumped() {
+    const v = !!this._didJump;
+    this._didJump = false;
+    return v;
+  }
+
+  /** Liefert+quittiert ein "in diesem Frame gedivet"-Flag. */
+  consumeDived() {
+    const v = !!this._didDive;
+    this._didDive = false;
+    return v;
+  }
+
+  getGravityDir() {
+    return this._gravityDir;
+  }
+
+  /**
+   * Schaltet die Effekt-Visuals (Aura + Unbesiegbar-Flackern).
+   * @param {boolean} shield
+   * @param {boolean} invincible
+   */
+  setEffectVisuals(shield, invincible) {
+    if (invincible) {
+      this._aura.setVisible(true);
+      this._aura.setFillStyle(0xffe14d, 0.22);
+      this._aura.setStrokeStyle(2, 0xffe14d, 0.9);
+      // Schnelles Flackern als Unbesiegbar-Signal
+      const a = 0.55 + 0.45 * Math.sin(this._scene.time.now / 60);
+      this._sprite.setAlpha(a);
+    } else if (shield) {
+      this._aura.setVisible(true);
+      this._aura.setFillStyle(0x3ab0ff, 0.16);
+      this._aura.setStrokeStyle(2, 0x3ab0ff, 0.8);
+      this._sprite.setAlpha(1);
+    } else {
+      this._aura.setVisible(false);
+      this._sprite.setAlpha(1);
+    }
+  }
+
   getSprite() {
     return this._sprite;
   }
 
-  /**
-   * Setzt den Spieler auf eine neue Position zurueck (fuer Restart).
-   * @param {number} x
-   * @param {number} y
-   */
   reset(x, y) {
-    this._sprite.setPosition(x, y);
+    const H = 60;
+    this._sprite.setPosition(x, y - H / 2);
     this._sprite.setVelocity(0, 0);
-    this._jumpQueued = false;
-    this._isOnGround = false;
+    this._actionQueued = false;
+    this._onSurface    = false;
+    this._sprite.setAlpha(1);
+    this._aura.setVisible(false);
   }
 }
