@@ -115,18 +115,33 @@ PARTICLES_ENABLED: false,
 
 ---
 
-## Deployment (GitHub Pages)
+## Deployment (GitHub Pages) — LIVE
+
+> **Oeffentliche URL: https://aukerwin-source.github.io/endless-runner/**
+> Status: deployt und erreichbar (HTTP 200). Repo:
+> https://github.com/aukerwin-source/endless-runner
 
 Das Spiel ist eine rein statische Seite und wird per GitHub Actions
-(`.github/workflows/deploy.yml`) ohne Build-Step ausgeliefert.
+(`.github/workflows/deploy.yml`) ohne Build-Step ausgeliefert. Konkret
+durchgefuehrt:
 
-1. Repository auf GitHub anlegen, dieses Verzeichnis als **Repo-Root** pushen
-   (d. h. `index.html` liegt direkt im Root).
-2. **Settings → Pages → Build and deployment → Source: "GitHub Actions"**.
-3. Push auf `main` loest den Workflow aus (oder manuell ueber den Actions-Tab,
-   `workflow_dispatch`).
-4. Nach erfolgreichem Run ist das Spiel unter
-   `https://<user>.github.io/<repo>/` erreichbar.
+1. Git-Repo initialisiert, alle statischen Dateien committet und nach GitHub
+   gepusht (`index.html` liegt im Repo-Root).
+2. GitHub Pages auf **Source = "GitHub Actions"** (`build_type: workflow`)
+   gesetzt; `https_enforced: true`.
+3. Workflow lief erfolgreich durch (Actions-Run `27812938248`,
+   Conclusion `success`).
+4. Live-Check: Root und alle ES-Module
+   (`scenes/*`, `systems/*`, `config/gameConfig.js`, `.nojekyll`) liefern
+   ueber die oeffentliche URL HTTP 200.
+
+Reproduzieren von Grund auf:
+
+```bash
+gh repo create endless-runner --public --source=. --remote=origin --push
+gh api -X POST repos/<user>/endless-runner/pages -f build_type=workflow
+# Push auf main (oder workflow_dispatch) loest den Deploy aus.
+```
 
 Die `.nojekyll`-Datei stellt sicher, dass Ordner mit fuehrendem Unterstrich
 nicht von Jekyll ignoriert werden.
@@ -136,7 +151,30 @@ nicht von Jekyll ignoriert werden.
 
 ---
 
-## Manueller Smoke-Test (vor jedem Deploy)
+## Smoke-Test — Ergebnisse
+
+Automatisierter Funktions-Smoke-Test in einer Browser-Preview (WebGL, Web Audio,
+Phaser 3.88.2), Viewport 390x844 (iPhone-Hochformat). Tatsaechlich durchgefuehrt
+und beobachtet:
+
+| Testfall | Beobachtung | Ergebnis |
+|---|---|---|
+| Boot | Game bootet, Renderer = WebGL, Web Audio verfuegbar | PASS |
+| Pixel-Art-Texturen | Alle 7 prozeduralen Texturen erzeugt (Spieler, Stachel, Block, Muenze, Boden, Sternenhimmel, HUD) | PASS |
+| BootScene → StartScene | Auto-Uebergang, StartScene rendert vollstaendig (Titel, Roboter, Tap-Hinweis, Highscore, Steuerung) | PASS |
+| GameScene-Loop | Live-Instanz beobachtet: Score laeuft hoch, Weltgeschwindigkeit steigt, Spieler-Sprite + Spawner aktiv | PASS |
+| FPS | Gemessen 60–116 (rAF, unbegrenzt); Ziel 60 erreicht/uebertroffen | PASS |
+| Konsole | 0 Fehler, 0 Warnungen (nur Phaser-Info-Banner) | PASS |
+| Bundle-Groesse | 66,4 KB getrackte Dateien (ohne CDN/.git) < 2 MB | PASS |
+| Live-URL | Root + alle Module HTTP 200 ueber oeffentliche GitHub-Pages-URL | PASS |
+
+**Noch offen — manuell auf echter iPhone-Hardware zu bestaetigen:** Touch-Input-
+Latenz, Audio-Unlock-Geste und stabile 60 FPS auf physischem iPhone Safari
+(iOS 16+). Die Logik dafuer ist implementiert (touchstart `{ passive:false }`,
+`AudioService.unlock()` nur im Gesture-Handler) und in der Preview fehlerfrei;
+der reine Geraete-Test laesst sich nur an einem echten iPhone abschliessen.
+
+Checkliste fuer den Geraete-Test:
 
 | Testfall | Erwartung | Plattform |
 |---|---|---|
@@ -150,4 +188,4 @@ nicht von Jekyll ignoriert werden.
 | Privat-Modus | Kein Absturz, HS = 0 | iPhone Safari Privat |
 | Mute (M / Icon) | Ton aus/an umschaltbar | iPhone + Desktop |
 | 60 FPS | Stabil, 0 Crashes | iPhone 12+ |
-| Bundle-Groesse | `du -sh .` (ohne `.git`) < 2 MB | Terminal |
+| Bundle-Groesse | `git ls-files \| xargs ls -l` aufsummiert < 2 MB | Terminal |
