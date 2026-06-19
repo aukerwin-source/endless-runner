@@ -14,10 +14,32 @@ und Vanilla-JavaScript-ES-Modulen.
 
 ## Spielen
 
-- **Tippen / Klicken** oder **Leertaste** = Springen
+- **Tippen / Klicken** oder **Leertaste** = Springen (am Boden/an der Decke)
+- **Nochmal tippen in der Luft** = Schnellfall ("Dive") zurueck zur Oberflaeche
 - **M** oder Tap auf das Lautsprecher-Icon = Ton an/aus
 - Weiche Hindernissen aus, sammle Muenzen (+50), ueberlebe so lange wie moeglich.
 - Der Highscore wird geraetebezogen in `localStorage` gespeichert.
+
+### Power-ups
+
+Schwebende Items aktivieren zeitlich begrenzte Effekte:
+
+| Item | Effekt |
+|------|--------|
+| 💥 **Unbesiegbar** | Rennt durch Hindernisse, zerstoert sie fuer Bonuspunkte (+30) statt Game Over |
+| 🛡️ **Schild** | Faengt genau einen Treffer ab |
+| 🧲 **Magnet** | Zieht Muenzen in der Naehe automatisch an |
+| ✨ **x2** | Verdoppelt kurzzeitig den Score-Zuwachs |
+| ⏱️ **Zeitlupe** | Verlangsamt die Welt fuer knappe Stellen |
+
+Das HUD oben links zeigt aktive Effekte mit Restlaufzeit-Balken.
+
+### Welten & Gravity-Flip
+
+Mit steigendem Score wechselt die Welt (Palette + Tempo). Ab **Welt 2** erscheinen
+**Flip-Portale**: durchlaeuft man eines, dreht sich die Schwerkraft um — man rennt
+auf der **Decke** weiter. Hindernisse haengen dann auch von oben herab. Sprung
+und Dive richten sich automatisch nach der aktuellen Oberflaeche.
 
 ---
 

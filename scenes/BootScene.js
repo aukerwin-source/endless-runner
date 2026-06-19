@@ -58,6 +58,14 @@ export class BootScene extends Phaser.Scene {
     this._generateSpeakerOn();
     this._generateSpeakerOff();
 
+    // Power-up-Items + Flip-Portal (Variety-Update)
+    this._generatePowerupShield();
+    this._generatePowerupMagnet();
+    this._generatePowerupDouble();
+    this._generatePowerupSlowmo();
+    this._generatePowerupInvincible();
+    this._generateFlipPortal();
+
     this.scene.start('StartScene');
   }
 
@@ -425,5 +433,99 @@ export class BootScene extends Phaser.Scene {
 
     g.generateTexture(KEY, W, H);
     g.destroy();
+  }
+
+  // ─── Power-up-Items (Variety-Update) ────────────────────────────────────────
+  // Alle 30x30 px, dunkles Badge + farbiges Symbol im 8-Bit-Stil.
+
+  /** Schild-Item: cyan Schild auf dunklem Badge. */
+  _generatePowerupShield() {
+    const KEY = '__pu_shield__';
+    if (this.textures.exists(KEY)) return;
+    const D = 30, g = this.make.graphics({ x: 0, y: 0, add: false });
+    g.fillStyle(0x0a1a2a, 1); g.fillCircle(15, 15, 15);
+    g.fillStyle(0x0a4a7a, 1); g.fillRect(7, 6, 16, 10); g.fillTriangle(7, 16, 23, 16, 15, 27);
+    g.fillStyle(0x3ab0ff, 1); g.fillRect(9, 8, 12, 8);  g.fillTriangle(9, 16, 21, 16, 15, 24);
+    g.fillStyle(0xbfeaff, 1); g.fillRect(11, 9, 3, 9);
+    g.generateTexture(KEY, D, D); g.destroy();
+  }
+
+  /** Magnet-Item: roter U-Magnet mit grauen Polen. */
+  _generatePowerupMagnet() {
+    const KEY = '__pu_magnet__';
+    if (this.textures.exists(KEY)) return;
+    const D = 30, g = this.make.graphics({ x: 0, y: 0, add: false });
+    g.fillStyle(0x0a1a2a, 1); g.fillCircle(15, 15, 15);
+    g.fillStyle(0xe94560, 1);
+    g.fillRect(7, 8, 5, 13); g.fillRect(18, 8, 5, 13); g.fillRect(7, 17, 16, 4);
+    g.fillStyle(0xcfd6e0, 1); g.fillRect(7, 8, 5, 4); g.fillRect(18, 8, 5, 4);
+    g.generateTexture(KEY, D, D); g.destroy();
+  }
+
+  /** Doppelpunkte-Item: zwei goldene Münzen (= ×2 Punkte). */
+  _generatePowerupDouble() {
+    const KEY = '__pu_double__';
+    if (this.textures.exists(KEY)) return;
+    const D = 30, g = this.make.graphics({ x: 0, y: 0, add: false });
+    g.fillStyle(0x0a1a2a, 1); g.fillCircle(15, 15, 15);
+    const coin = (cx, cy) => {
+      g.fillStyle(0xc87000, 1); g.fillCircle(cx, cy + 1, 7);
+      g.fillStyle(0xf5a623, 1); g.fillCircle(cx, cy, 7);
+      g.fillStyle(0xfde68a, 1); g.fillCircle(cx, cy, 3);
+    };
+    coin(11, 17); coin(20, 12);
+    g.generateTexture(KEY, D, D); g.destroy();
+  }
+
+  /** Zeitlupe-Item: hellblaue Uhr. */
+  _generatePowerupSlowmo() {
+    const KEY = '__pu_slowmo__';
+    if (this.textures.exists(KEY)) return;
+    const D = 30, g = this.make.graphics({ x: 0, y: 0, add: false });
+    g.fillStyle(0x0a1a2a, 1); g.fillCircle(15, 15, 15);
+    g.fillStyle(0xbfeaff, 1); g.fillCircle(15, 15, 10);
+    g.fillStyle(0x0a1a2a, 1); g.fillCircle(15, 15, 8);
+    g.fillStyle(0xbfeaff, 1);
+    g.fillRect(14, 9, 2, 7);   // Zeiger nach oben
+    g.fillRect(15, 14, 6, 2);  // Zeiger nach rechts
+    g.fillCircle(15, 15, 2);
+    g.generateTexture(KEY, D, D); g.destroy();
+  }
+
+  /** Unbesiegbar-Item: leuchtender Funkel-Stern. */
+  _generatePowerupInvincible() {
+    const KEY = '__pu_invincible__';
+    if (this.textures.exists(KEY)) return;
+    const D = 30, g = this.make.graphics({ x: 0, y: 0, add: false });
+    g.fillStyle(0x2a1a05, 1); g.fillCircle(15, 15, 15);
+    g.fillStyle(0xffe14d, 1);
+    g.fillTriangle(15, 2, 11, 15, 19, 15);    // oben
+    g.fillTriangle(15, 28, 11, 15, 19, 15);   // unten
+    g.fillTriangle(2, 15, 15, 11, 15, 19);    // links
+    g.fillTriangle(28, 15, 15, 11, 15, 19);   // rechts
+    g.fillStyle(0xfff7c0, 1); g.fillCircle(15, 15, 3);
+    g.generateTexture(KEY, D, D); g.destroy();
+  }
+
+  /**
+   * Flip-Portal: hohes vertikales Tor (zwei leuchtende Säulen + Flip-Chevrons),
+   * Mitte transparent. Wird in der GameScene auf die Spielfeldhöhe skaliert,
+   * damit der Spieler es auf Boden ODER Decke durchläuft.
+   */
+  _generateFlipPortal() {
+    const KEY = '__flip_portal__';
+    if (this.textures.exists(KEY)) return;
+    const W = 44, H = 700, g = this.make.graphics({ x: 0, y: 0, add: false });
+    // Säulen
+    g.fillStyle(0x9b5cff, 1); g.fillRect(0, 0, 6, H); g.fillRect(W - 6, 0, 6, H);
+    g.fillStyle(0xc9a3ff, 1); g.fillRect(6, 0, 2, H); g.fillRect(W - 8, 0, 2, H);
+    // Flip-Chevrons (Doppelpfeil hoch/runter), gleichmäßig verteilt
+    g.fillStyle(0x00e5ff, 1);
+    for (let i = 1; i <= 5; i++) {
+      const cy = (H / 6) * i;
+      g.fillTriangle(W / 2, cy - 12, W / 2 - 9, cy, W / 2 + 9, cy);     // ▲
+      g.fillTriangle(W / 2, cy + 12, W / 2 - 9, cy, W / 2 + 9, cy);     // ▼
+    }
+    g.generateTexture(KEY, W, H); g.destroy();
   }
 }
