@@ -1,0 +1,55 @@
+name: Deploy to GitHub Pages
+
+# Zero-Build-Deployment (Architektur E1): die statischen Dateien werden
+# unveraendert ausgeliefert. Kein npm install, kein Build-Step.
+#
+# WICHTIG zur Verzeichnisstruktur:
+#   Das Repo-Root IST der Ordner `endless-runner/` (er enthaelt index.html,
+#   main.js, scenes/, systems/, config/, assets/, .nojekyll).
+#   Daher wird das gesamte Repo-Root (path: '.') als Pages-Artefakt verffentlicht.
+#   Wuerde das Spiel in einem Unterordner liegen, muesste `path` darauf zeigen.
+
+on:
+  push:
+    branches:
+      - main
+  # Erlaubt manuelles Ausloesen ueber den Actions-Tab
+  workflow_dispatch:
+
+# Minimal-Rechte fuer das offizielle GitHub-Pages-Deployment.
+# Kein `contents: write` noetig, da kein gh-pages-Branch beschrieben wird.
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# Nur ein gleichzeitiges Deployment; neue Pushes ersetzen laufende Runs nicht hart,
+# sondern reihen sich ein (kein Abbruch eines bereits laufenden Live-Deploys).
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload static site artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          # Gesamtes Repo-Root als statische Seite hochladen.
+          # .nojekyll (im Root) verhindert, dass GitHub Pages Dateien/Ordner
+          # mit fuehrendem Unterstrich ignoriert.
+          path: '.'
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

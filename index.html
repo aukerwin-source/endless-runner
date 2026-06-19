@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>Endless Runner</title>
+  <style>
+    /* Reset & Vollbild ohne Scrollen */
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      /* Kein horizontales Scrollen */
+      overflow: hidden;
+      /* Schwarzer Hintergrund außerhalb des Canvas */
+      background: #000000;
+      /* Verhindert Safari-Bounce / Overscroll */
+      overscroll-behavior: none;
+      touch-action: none;
+    }
+
+    body {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    /* Phaser legt den Canvas direkt in den Body;
+       diese Regel verhindert ungewollte Größenänderungen durch den Browser */
+    canvas {
+      display: block;
+      /* Schärfe bei Pixel-Art erhalten */
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+      /* Kein unbeabsichtigtes Highlighting beim Tap */
+      -webkit-tap-highlight-color: transparent;
+      /* Verhindert Textauswahl / Kontextmenü */
+      user-select: none;
+      -webkit-user-select: none;
+    }
+  </style>
+</head>
+<body>
+  <!--
+    Phaser 3 via jsDelivr CDN.
+    Version 3.88.2 — aktuelle Stable-Version (Stand 2026-06).
+    Phaser wird vom CDN geladen und zaehlt nicht zum eigenen Bundle: das
+    Projekt-Bundle (HTML + JS + Assets, ohne CDN, ohne .git) liegt bei < 100 KB
+    und damit deutlich unter dem STORY-007-Kriterium von 2 MB unkomprimiert.
+    SRI-Hash (sha384) sichert Integrität gegen CDN-Kompromittierung.
+    Fallback auf lokale Kopie: ersetze src durch "./assets/lib/phaser.min.js"
+    und entferne das integrity-Attribut.
+  -->
+  <script src="https://cdn.jsdelivr.net/npm/phaser@3.88.2/dist/phaser.min.js"
+          integrity="sha384-FzyFD/9s7Evhi1zOgIM9G92fGDrGcGjOF8GB5SdXPCyodb2DIUVLcZqm2SExe9OK"
+          crossorigin="anonymous"></script>
+
+  <!--
+    main.js als ES-Modul — wird erst nach Phaser ausgeführt,
+    da Script-Tags sequenziell geladen werden.
+    Safari 16+ unterstützt type="module" vollständig.
+  -->
+  <script type="module" src="./main.js"></script>
+</body>
+</html>

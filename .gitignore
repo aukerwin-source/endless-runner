@@ -1,0 +1,5 @@
+# Lokale Editor-/Tooling-Artefakte — nicht Teil des statischen Deployments
+.claude/
+.DS_Store
+node_modules/
+npm-debug.log*
