@@ -47,10 +47,23 @@ export class StartScene extends Phaser.Scene {
       strokeThickness: 4,
     }).setOrigin(0.5).setDepth(2);
 
-    // Kleiner Pixel-Art-Dekoration-Roboter (vereinfacht, via Text-Emojis)
-    this.add.text(width / 2, height * 0.46, '🤖', {
-      fontSize: '40px',
-    }).setOrigin(0.5).setDepth(2);
+    // Pixel-Art-Dekoration: der echte Spieler-Roboter (prozedurale Textur aus
+    // BootScene) statt eines Emojis — konsistenter 8-Bit-Look, identisches
+    // Rendering auf allen iOS-Versionen. Leichter "Idle"-Bob-Tween.
+    if (this.textures.exists('__player_placeholder__')) {
+      const hero = this.add.image(width / 2, height * 0.47, '__player_placeholder__')
+        .setOrigin(0.5)
+        .setScale(1.4)
+        .setDepth(2);
+      this.tweens.add({
+        targets: hero,
+        y: height * 0.47 - 8,
+        duration: 700,
+        ease: 'Sine.easeInOut',
+        yoyo: true,
+        repeat: -1,
+      });
+    }
 
     // Start-Hinweis
     const tapText = this.add.text(width / 2, height * 0.57, '► Tippen zum Starten ◄', {

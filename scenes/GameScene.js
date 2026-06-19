@@ -54,16 +54,31 @@ export class GameScene extends Phaser.Scene {
     this._groundY = height - 60;
     this._groundH = 60;
 
-    // Statische Physics-Gruppe
+    // Statische Physics-Gruppe.
+    // Frueher: staticGroup.create(..., null) + groundBody.setSize(width, 60).
+    // Das hat den Body NICHT vergroessert — setSize() aendert nur width/height
+    // des GameObjects, nicht displayWidth; refreshBody() liest aber die
+    // displayWidth der 32x32-Platzhaltertextur (__MISSING). Ergebnis: ein
+    // 32x32-Boden in der Bildschirmmitte, den der links startende Spieler
+    // verfehlt -> er faellt durch -> blocked.down nie true -> kein Sprung.
+    //
+    // Loesung: unsichtbares Rechteck ueber die volle Breite. Ein Rectangle hat
+    // eine korrekte displayWidth/displayHeight, sodass der statische Body exakt
+    // die gewuenschte Groesse bekommt.
     this._groundGroup = this.physics.add.staticGroup();
-    const groundBody = this._groundGroup.create(
+    const groundRect = this.add.rectangle(
       width / 2,
       this._groundY + this._groundH / 2,
-      null
+      width,
+      this._groundH,
+      0x000000,
+      0 // Alpha 0: unsichtbar — der sichtbare Boden sind die Kacheln darueber
     );
-    groundBody.setVisible(false);
-    groundBody.setSize(width, this._groundH);
-    groundBody.refreshBody();
+    this._groundGroup.add(groundRect);
+    // Body explizit auf Rechteckgroesse setzen und um die Mitte zentrieren
+    // (robust gegenueber Phaser-Versionen, in denen add() die Frame-Groesse erbt).
+    groundRect.body.setSize(width, this._groundH);
+    groundRect.body.updateFromGameObject();
 
     // ── Scrollende Boden-Kacheln (Pixel-Art-Textur aus BootScene) ────────────
     this._tiles = [];
@@ -114,18 +129,30 @@ export class GameScene extends Phaser.Scene {
       });
     }
 
-    // ── Mute-Icon (Lautsprecher oben rechts) ─────────────────────────────────
-    this._muteIcon = this.add.text(width - 12, 12, '🔊', {
-      fontFamily: 'monospace',
-      fontSize: '20px',
-    }).setOrigin(1, 0).setDepth(25).setInteractive({ useHandCursor: false });
+    // ── Mute-Icon (Lautsprecher oben rechts, prozedurale 8-Bit-Textur) ───────
+    // Frueher ein Lautsprecher-Emoji — ersetzt durch __speaker_on__/__speaker_off__
+    // aus BootScene fuer konsistenten 8-Bit-Look und identisches iOS-Rendering.
+    this._muteIcon = this.add.image(width - 14, 14, '__speaker_on__')
+      .setOrigin(1, 0)
+      .setScale(1.2)
+      .setDepth(25)
+      .setInteractive({ useHandCursor: false });
 
-    this._muteIcon.on('pointerdown', () => {
+    // Groessere unsichtbare Tap-Zone fuer bequemes Antippen auf dem Handy
+    this._muteHit = this.add.rectangle(width - 8, 8, 56, 56, 0x000000, 0)
+      .setOrigin(1, 0)
+      .setDepth(25)
+      .setInteractive({ useHandCursor: false });
+
+    const toggleMute = () => {
       const muted = AudioService.toggleMute();
       if (!muted) AudioService.startBgm();
       else AudioService.stopBgm();
       this._updateMuteIcon(muted);
-    });
+    };
+
+    this._muteIcon.on('pointerdown', toggleMute);
+    this._muteHit.on('pointerdown', toggleMute);
 
     this._updateMuteIcon(AudioService.isMuted());
 
@@ -145,7 +172,7 @@ export class GameScene extends Phaser.Scene {
 
   _updateMuteIcon(muted) {
     if (this._muteIcon) {
-      this._muteIcon.setText(muted ? '🔇' : '🔊');
+      this._muteIcon.setTexture(muted ? '__speaker_off__' : '__speaker_on__');
     }
   }
 

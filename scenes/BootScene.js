@@ -55,6 +55,8 @@ export class BootScene extends Phaser.Scene {
     this._generateGroundTile();
     this._generateStarfield();
     this._generateHudPanel();
+    this._generateSpeakerOn();
+    this._generateSpeakerOff();
 
     this.scene.start('StartScene');
   }
@@ -338,6 +340,88 @@ export class BootScene extends Phaser.Scene {
     g.fillRect(W - 2, 0, 2, 2);
     g.fillRect(0, H - 2, 2, 2);
     g.fillRect(W - 2, H - 2, 2, 2);
+
+    g.generateTexture(KEY, W, H);
+    g.destroy();
+  }
+
+  /**
+   * Lautsprecher-Icon "Ton an": 28x28 px 8-Bit-Pixel-Art.
+   * Ersetzt das frueher genutzte Lautsprecher-Emoji (renderte je nach
+   * iOS-Version unterschiedlich und brach den 8-Bit-Look). Aufbau: cyan Box
+   * + Konus, daneben drei aufsteigende Schallwellen-Striche.
+   */
+  _generateSpeakerOn() {
+    const KEY = '__speaker_on__';
+    if (this.textures.exists(KEY)) return;
+
+    const W = 28, H = 28;
+    const g = this.make.graphics({ x: 0, y: 0, add: false });
+
+    const C = 0x00d9ff;       // Haupt-Cyan
+    const CD = 0x007799;      // dunkleres Cyan (Schatten)
+    const WAVE = 0xaaffff;    // helle Schallwellen
+
+    // Lautsprecher-Box (Korpus)
+    g.fillStyle(CD, 1);
+    g.fillRect(3, 10, 6, 8);
+    g.fillStyle(C, 1);
+    g.fillRect(4, 11, 5, 6);
+
+    // Konus (Trichter) — gestufte Pixel-Treppe nach rechts groesser
+    g.fillStyle(CD, 1);
+    g.fillRect(9, 7, 2, 14);
+    g.fillRect(11, 5, 2, 18);
+    g.fillStyle(C, 1);
+    g.fillRect(9, 9, 2, 10);
+    g.fillRect(11, 7, 2, 14);
+
+    // Schallwellen (drei aufsteigende Striche)
+    g.fillStyle(WAVE, 1);
+    g.fillRect(16, 12, 2, 4);
+    g.fillRect(19, 9, 2, 10);
+    g.fillRect(22, 6, 2, 16);
+
+    g.generateTexture(KEY, W, H);
+    g.destroy();
+  }
+
+  /**
+   * Lautsprecher-Icon "Ton aus": 28x28 px 8-Bit-Pixel-Art.
+   * Ersetzt das frueher genutzte Mute-Emoji. Gleicher Lautsprecher-Korpus in
+   * gedaempftem Grau, Schallwellen ersetzt durch ein rotes Kreuz (X).
+   */
+  _generateSpeakerOff() {
+    const KEY = '__speaker_off__';
+    if (this.textures.exists(KEY)) return;
+
+    const W = 28, H = 28;
+    const g = this.make.graphics({ x: 0, y: 0, add: false });
+
+    const GR = 0x707088;      // gedaempftes Grau
+    const GRD = 0x40405a;     // dunkleres Grau (Schatten)
+    const X = 0xe94560;       // rotes Mute-Kreuz
+
+    // Lautsprecher-Box (Korpus, grau)
+    g.fillStyle(GRD, 1);
+    g.fillRect(3, 10, 6, 8);
+    g.fillStyle(GR, 1);
+    g.fillRect(4, 11, 5, 6);
+
+    // Konus (grau)
+    g.fillStyle(GRD, 1);
+    g.fillRect(9, 7, 2, 14);
+    g.fillRect(11, 5, 2, 18);
+    g.fillStyle(GR, 1);
+    g.fillRect(9, 9, 2, 10);
+    g.fillRect(11, 7, 2, 14);
+
+    // Rotes Kreuz (X) — zwei diagonale Pixel-Linien
+    g.fillStyle(X, 1);
+    for (let i = 0; i < 9; i++) {
+      g.fillRect(16 + i, 6 + i, 2, 2);   // Diagonale  \
+      g.fillRect(16 + i, 22 - i, 2, 2);  // Diagonale  /
+    }
 
     g.generateTexture(KEY, W, H);
     g.destroy();
